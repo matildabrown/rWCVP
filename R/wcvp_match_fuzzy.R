@@ -101,18 +101,18 @@ phonetic_match <- function(names_df, wcvp_names, name_col) {
 
   matches <-
     names_df %>%
-    mutate(sanitised_ = sanitise_names_(.data[[name_col]])) %>%
+    mutate(sanitised_ = tolower(sanitise_names_(.data[[name_col]]))) %>%
     mutate(mp = metaphone(.data$sanitised_, maxCodeLen = 20, clean = FALSE)) %>%
     left_join(wcvp_names, by = "mp", suffix = c("", "_wcvp_names"), relationship = "many-to-many")
 
   matches <-
     matches %>%
     mutate(
-      match_similarity = levenshteinSim(.data$sanitised_,  sanitise_names_(.data$taxon_name)),
+      match_similarity = levenshteinSim(.data$sanitised_, tolower(sanitise_names_(.data$taxon_name))),
       match_similarity = round(.data$match_similarity, 3)
     ) %>%
     rowwise() %>%
-    mutate(match_edit_distance = adist(.data$sanitised_, sanitise_names_(.data$taxon_name))[, 1]) %>%
+    mutate(match_edit_distance = adist(.data$sanitised_, tolower(sanitise_names_(.data$taxon_name)))[, 1]) %>%
     ungroup()
 
   matches <-
@@ -162,7 +162,7 @@ edit_match <- function(names_df, wcvp_names, name_col) {
   names_df <-
     names_df %>%
     filter(!is.na(.data[[name_col]])) %>%
-    mutate(sanitised_ = sanitise_names_(.data[[name_col]]))
+    mutate(sanitised_ = tolower(sanitise_names_(.data[[name_col]])))
 
   matches <-
     names_df %>%
@@ -198,24 +198,30 @@ edit_match <- function(names_df, wcvp_names, name_col) {
 #' @noRd
 #'
 edit_match_name_ <- function(name, lookup) {
-  genus <- str_extract(name, "^[^ ]+")
+  lower_name <- tolower(name)
+  target_genus <- str_extract(lower_name, "^[^ ]+")
   genus_lookup <-
     lookup %>%
-    filter(.data$genus == genus)
+    filter(tolower(.data$genus) == target_genus)
 
-  similarity <- levenshteinSim(name, genus_lookup$taxon_name)
+  best_name_id <- numeric(0)
+  best_name <- character(0)
 
-  best_idx <- which(similarity > 0.9)
+  if (nrow(genus_lookup) > 0) {
+    similarity <- levenshteinSim(lower_name, tolower(genus_lookup$taxon_name))
 
-  if (length(best_idx) == 0) {
-    best_idx <- which(similarity == max(similarity) & similarity > 0.75)
+    best_idx <- which(similarity > 0.9)
+
+    if (length(best_idx) == 0) {
+      best_idx <- which(similarity == max(similarity) & similarity > 0.75)
+    }
+
+    best_name_id <- genus_lookup$plant_name_id[best_idx]
+    best_name <- genus_lookup$taxon_name[best_idx]
   }
 
-  best_name_id <- genus_lookup$plant_name_id[best_idx]
-  best_name <- genus_lookup$taxon_name[best_idx]
-
-  if (length(best_name_id) == 0) {
-    similarity <- levenshteinSim(name, lookup$taxon_name)
+  if (length(best_name_id) == 0 && nrow(lookup) > 0) {
+    similarity <- levenshteinSim(lower_name, tolower(lookup$taxon_name))
     best_idx <- which(similarity == max(similarity) & similarity > 0.75)
     best_name_id <- lookup$plant_name_id[best_idx]
     best_name <- lookup$taxon_name[best_idx]
@@ -235,7 +241,7 @@ edit_match_name_ <- function(name, lookup) {
     taxon_name = best_name,
     plant_name_id = best_name_id,
     match_similarity = best_similarity,
-    match_edit_distance = as.vector(adist(name, best_name)),
+    match_edit_distance = as.vector(adist(lower_name, tolower(best_name))),
     match_type = match_type,
     multiple_matches = length(best_name_id) > 1
   )

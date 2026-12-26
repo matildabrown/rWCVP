@@ -46,11 +46,11 @@ wcvp_match_exact <- function(names_df, wcvp_names, name_col, author_col = NULL, 
   }
   names(join_key) <- join_names
 
-  wcvp_names$wcvp_sanitised_ <- sanitise_names_(wcvp_names$taxon_name)
+  wcvp_names$wcvp_sanitised_ <- tolower(sanitise_names_(wcvp_names$taxon_name))
 
   matches <-
     names_df %>%
-    mutate(sanitised_ = sanitise_names_(.data[[name_col]])) %>%
+    mutate(sanitised_ = tolower(sanitise_names_(.data[[name_col]]))) %>%
     left_join(
       wcvp_names,
       by = join_key,

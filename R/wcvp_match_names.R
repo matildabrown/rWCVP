@@ -4,6 +4,11 @@
 #' on any remaining unmatched names.
 #'
 #' @inherit wcvp_match_exact return params
+#' @param names_df Data frame of names for matching, or a character vector of
+#'   taxon names.
+#' @param name_col Character. The column in `names_df` that has the taxon name
+#'   for matching. Can be omitted when `names_df` is a character vector or a
+#'   single-column data frame.
 #' @param id_col Character. A column in `names_df` with a unique ID for each
 #'   name. Will be created from the row number if not provided.
 #' @param join_cols Character. A vector of name parts to make the taxon name,
@@ -13,8 +18,10 @@
 #' @param progress_bar Logical. Show progress bar when matching? Defaults to
 #'  `TRUE`; should be changed to `FALSE` if used in a markdown report.
 #'
-#' @details By default, exact matching uses only the taxon name (supplied by `name_col`)
+#' @details By default, exact matching uses only the taxon name (supplied by `name_col`,
+#'  inferred from a single-column `names_df`, or supplied as a character vector)
 #'  unless a column specifying the author string is provided (as `author_col`).
+#'  Taxon name matching and edit distance calculations are case-insensitive.
 #'
 #'  Columns setting out name parts can be supplied as `join_cols` in place of a
 #'  taxon name, but must be supplied in the order you want them joined
@@ -66,36 +73,58 @@ wcvp_match_names <- function(names_df=NULL, wcvp_names = NULL, name_col = NULL, 
     wcvp_names <- rWCVPdata::wcvp_names
   }
 
+  matchcols <- c(
+    "match_type", "multiple_matches", "match_similarity", "match_edit_distance",
+    "wcvp_id", "wcvp_name", "wcvp_authors", "wcvp_rank", "wcvp_status",
+    "wcvp_homotypic", "wcvp_ipni_id", "wcvp_accepted_id", "wcvp_author_edit_distance", "wcvp_author_lcs", "taxon_name", "taxon_authors"
+  )
+
   label_col <- name_col
+  name_df_expr <- substitute(names_df)
+  name_col_expr <- substitute(name_col)
+  author_col_expr <- substitute(author_col)
 
-  # warning for missing name info
-  if (is.null(name_col) & is.null(join_cols)) {
-    cli_abort("Names not supplied - use either {.arg name_col} or {.arg join_cols} to supply names")
-  }
-
-
-
-
-  if (is.null(names_df)){
-
-    name_input <- deparse(substitute(name_col))
-
-    if(is.null(name_col)) cli_abort("Names to match must be supplied as a vector or, if using {.arg join_cols}, as {.arg names_df}")
-
-    names_df <- data.frame(name_col)
-    name_col <- colnames(names_df)[1] <- label_col <- name_input
-
-
-    if(!is.null(author_col)){
-
-      if(length(author_col)!=nrow(names_df)) cli_abort("If passed as separate vectors, {.arg name_col} and {.arg author_col} must be the same length")
+  if (is.null(names_df) || is.character(names_df)) {
+    if (is.null(names_df)) {
+      if (is.null(name_col)) {
+        cli_abort("Names to match must be supplied as a vector or, if using {.arg join_cols}, as {.arg names_df}")
+      }
+      input_names <- name_col
+      input_expr <- name_col_expr
+      col_name <- NULL
+    } else {
+      if (!is.null(join_cols)) {
+        cli_abort("Names to match must be supplied as a vector or, if using {.arg join_cols}, as {.arg names_df}")
+      }
+      if (!is.null(name_col) && (!is.character(name_col) || length(name_col) != 1 || is.na(name_col) || !nzchar(name_col))) {
+        cli_abort("{.arg name_col} must be a single non-empty column name when {.arg names_df} is a character vector")
+      }
+      input_names <- names_df
+      input_expr <- name_df_expr
+      col_name <- name_col
     }
 
-    author_input <- deparse(substitute(author_col))
-
-    names_df$input_authors <- author_col
-    author_col <- colnames(names_df)[2] <- author_input
-
+    names_df <- vector_to_names_df_(
+      names = input_names,
+      name_expr = input_expr,
+      authors = author_col,
+      author_expr = author_col_expr,
+      wcvp_names = wcvp_names,
+      reserved_cols = matchcols,
+      col_name = col_name
+    )
+    name_col <- label_col <- colnames(names_df)[1]
+    if (!is.null(author_col)) {
+      author_col <- colnames(names_df)[2]
+    }
+  } else if (is.data.frame(names_df) && is.null(name_col) && is.null(join_cols)) {
+    if (ncol(names_df) == 1) {
+      name_col <- label_col <- colnames(names_df)[1]
+    } else {
+      cli_abort("Names not supplied - use either {.arg name_col} or {.arg join_cols} to supply names")
+    }
+  } else if (is.null(name_col) && is.null(join_cols)) {
+    cli_abort("Names not supplied - use either {.arg name_col} or {.arg join_cols} to supply names")
   }
 
 
@@ -131,12 +160,6 @@ wcvp_match_names <- function(names_df=NULL, wcvp_names = NULL, name_col = NULL, 
   taboonames <- c(id_col,name_col, author_col)[c(id_col,name_col, author_col) %in% colnames(wcvp_names)]
   if(length(taboonames)!=0) cli_abort("Names cannot be the same as those in the WCVP dataset.
 Please rename: {taboonames}.")
-
-  matchcols <- c(
-    "match_type", "multiple_matches", "match_similarity", "match_edit_distance",
-    "wcvp_id", "wcvp_name", "wcvp_authors", "wcvp_rank", "wcvp_status",
-    "wcvp_homotypic", "wcvp_ipni_id", "wcvp_accepted_id", "wcvp_author_edit_distance", "wcvp_author_lcs", "taxon_name", "taxon_authors"
-  )
 
   if (length(
     setdiff(colnames(names_df), matchcols)
@@ -241,4 +264,42 @@ Please rename: {taboonames}.")
   }
 
   matches
+}
+
+#' Convert character vector inputs into a data frame for name matching.
+#'
+#' @noRd
+vector_to_names_df_ <- function(names, name_expr, authors = NULL, author_expr = NULL,
+                                wcvp_names, reserved_cols, col_name = NULL) {
+  reserved <- c(colnames(wcvp_names), reserved_cols, ".")
+  if (!is.null(col_name)) {
+    name_input <- col_name
+  } else if (is.symbol(name_expr)) {
+    name_input <- deparse(name_expr)
+    if (name_input %in% reserved) {
+      name_input <- "original_name"
+    }
+  } else {
+    name_input <- "original_name"
+  }
+
+  df <- data.frame(unname(names), stringsAsFactors = FALSE)
+  colnames(df)[1] <- name_input
+
+  if (!is.null(authors)) {
+    if (length(authors) != nrow(df)) {
+      cli_abort("If passed as separate vectors, taxon names and {.arg author_col} must be the same length")
+    }
+    if (is.symbol(author_expr)) {
+      author_input <- deparse(author_expr)
+      if (author_input %in% c(reserved, name_input)) {
+        author_input <- "original_authors"
+      }
+    } else {
+      author_input <- "original_authors"
+    }
+    df[[author_input]] <- unname(authors)
+  }
+
+  df
 }

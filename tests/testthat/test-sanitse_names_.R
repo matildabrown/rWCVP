@@ -37,3 +37,15 @@ test_that("sanitation removes special hybrids and standardises infras", {
   name <- c("Quercus × kinselae", "Sarracenia × readii", "Asplenium × waikomoi")
   expect_equal(sanitise_names_(name), c("Quercus kinselae", "Sarracenia readii", "Asplenium waikomoi"))
 })
+
+test_that("hybrid removal handles uppercase markers without corrupting genus names", {
+  expect_equal(remove_hybrid_("GENUS X SPECIES"), "GENUS SPECIES")
+  expect_equal(remove_hybrid_("Xanthium strumarium"), "Xanthium strumarium")
+  expect_equal(remove_hybrid_("xanthium strumarium"), "xanthium strumarium")
+})
+
+test_that("infra standardisation handles uppercase and mixed-case ranks", {
+  names <- c("genus species SSP thing", "genus species VAR thing", "genus species Forma thing")
+  correct <- c("genus species subsp. thing", "genus species var. thing", "genus species f. thing")
+  expect_equal(standardise_infras_(names), correct)
+})
