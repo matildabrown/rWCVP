@@ -16,13 +16,15 @@ wcvp_match_names(
 )
 }
 \arguments{
-\item{names_df}{Data frame of names for matching.}
+\item{names_df}{Data frame of names for matching, or a character vector of
+taxon names.}
 
 \item{wcvp_names}{Data frame of taxonomic names from WCVP version 7 or later.
 If \code{NULL} (the default), names will be loaded from \href{https://matildabrown.github.io/rWCVPdata/}{\code{rWCVPdata::wcvp_names}}.}
 
 \item{name_col}{Character. The column in \code{names_df} that has the taxon name
-for matching.}
+for matching. Can be omitted when \code{names_df} is a character vector or a
+single-column data frame.}
 
 \item{id_col}{Character. A column in \code{names_df} with a unique ID for each
 name. Will be created from the row number if not provided.}
@@ -47,8 +49,10 @@ Match names to WCVP, first using exact matching and then using fuzzy matching
 on any remaining unmatched names.
 }
 \details{
-By default, exact matching uses only the taxon name (supplied by \code{name_col})
+By default, exact matching uses only the taxon name (supplied by \code{name_col},
+inferred from a single-column \code{names_df}, or supplied as a character vector)
 unless a column specifying the author string is provided (as \code{author_col}).
+Taxon name matching and edit distance calculations are case-insensitive.
 
 Columns setting out name parts can be supplied as \code{join_cols} in place of a
 taxon name, but must be supplied in the order you want them joined

@@ -63,3 +63,38 @@ test_that("fuzzy match returns expected output for hybrids", {
 
   expect_equal(sum(matches$match_edit_distance), 3)
 })
+
+test_that("fuzzy match ignores case in edit distance and similarity", {
+  proper <- wcvp_match_fuzzy(
+    data.frame(scientificName = c("Myrcia almosensis", "Mercia almasensis")),
+    lookup_data,
+    name_col = "scientificName",
+    progress_bar = FALSE
+  )
+  lower <- wcvp_match_fuzzy(
+    data.frame(scientificName = c("myrcia almosensis", "mercia almasensis")),
+    lookup_data,
+    name_col = "scientificName",
+    progress_bar = FALSE
+  )
+  upper <- wcvp_match_fuzzy(
+    data.frame(scientificName = c("MYRCIA ALMOSENSIS", "MERCIA ALMASENSIS")),
+    lookup_data,
+    name_col = "scientificName",
+    progress_bar = FALSE
+  )
+
+  expect_equal(lower$wcvp_name, proper$wcvp_name)
+  expect_equal(upper$wcvp_name, proper$wcvp_name)
+  expect_equal(lower$match_edit_distance, c(1, 1))
+  expect_equal(upper$match_edit_distance, c(1, 1))
+  expect_equal(lower$match_similarity, proper$match_similarity)
+  expect_equal(upper$match_similarity, proper$match_similarity)
+
+  edit_lower <- edit_match_name_("mercia almasensis", lookup_data)
+  edit_upper <- edit_match_name_("MERCIA ALMASENSIS", lookup_data)
+  expect_equal(edit_lower$taxon_name, "Myrcia almasensis")
+  expect_equal(edit_upper$taxon_name, "Myrcia almasensis")
+  expect_equal(edit_lower$match_edit_distance, 1)
+  expect_equal(edit_upper$match_edit_distance, 1)
+})

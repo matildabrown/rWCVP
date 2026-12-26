@@ -63,7 +63,7 @@ format_output_ <- function(output, original_cols = NULL) {
 #' @importFrom stringr str_remove_all str_squish
 #' @noRd
 remove_hybrid_ <- function(names) {
-  names <- str_remove_all(names, "(?<![A-Za-z])(x|\u00d7)")
+  names <- str_remove_all(names, "(?<![A-Za-z])([Xx](?![A-Za-z])|\u00d7)")
   str_squish(names)
 }
 
@@ -73,8 +73,8 @@ remove_hybrid_ <- function(names) {
 #' @noRd
 standardise_infras_ <- function(names) {
   infras <- c(
-    " subsp " = " subsp. ", " ssp " = " subsp. ", " ssp. " = " subsp. ",
-    " var " = " var. ", " f " = " f. ", " forma " = " f. "
+    "(?i) subsp " = " subsp. ", "(?i) ssp " = " subsp. ", "(?i) ssp\\. " = " subsp. ",
+    "(?i) var " = " var. ", "(?i) f " = " f. ", "(?i) forma " = " f. "
   )
 
   str_replace_all(names, infras)

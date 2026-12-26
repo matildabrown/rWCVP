@@ -101,4 +101,59 @@ test_that("matching fails with vectors of different lengths", {
 
 })
 
+test_that("match names ignores case without penalising match_edit_distance", {
+  df <- data.frame(
+    name = c("poa annua", "POA ANNUA", "myrcia almosensis", "MYRCIA ALMOSENSIS")
+  )
+  matches <- wcvp_match_names(df, lookup_data, name_col = "name", progress_bar = FALSE)
+
+  expect_equal(
+    matches$match_type,
+    c("Exact (without author)", "Exact (without author)", "Fuzzy (phonetic)", "Fuzzy (phonetic)")
+  )
+  expect_equal(matches$match_edit_distance, c(0, 0, 1, 1))
+  expect_equal(
+    matches$wcvp_name,
+    c("Poa annua", "Poa annua", "Myrcia almasensis", "Myrcia almasensis")
+  )
+})
+
+test_that("match names accepts a character vector without specifying name_col", {
+  name_vec <- c("poa annua", "Myrcia almosensis")
+  author_vec <- c("L.", "NicLug")
+
+  sym_match <- wcvp_match_names(name_vec, lookup_data, progress_bar = FALSE)
+  expect_equal(colnames(sym_match)[1], "name_vec")
+  expect_equal(sym_match$wcvp_name, c("Poa annua", "Myrcia almasensis"))
+  expect_equal(sym_match$match_edit_distance, c(0, 1))
+
+  lit_match <- wcvp_match_names(c("Poa annua", "POA ANNUA"), lookup_data, progress_bar = FALSE)
+  expect_equal(colnames(lit_match)[1], "original_name")
+  expect_equal(lit_match$match_type, c("Exact (without author)", "Exact (without author)"))
+
+  auth_match <- wcvp_match_names(name_vec, lookup_data, author_col = author_vec, progress_bar = FALSE)
+  expect_equal(colnames(auth_match)[1:2], c("name_vec", "author_vec"))
+  expect_equal(auth_match$match_type[1], "Exact (with author)")
+
+  name_col_vec_match <- wcvp_match_names(name_col = name_vec, wcvp_names = lookup_data, progress_bar = FALSE)
+  expect_equal(colnames(name_col_vec_match)[1], "name_vec")
+  expect_equal(name_col_vec_match$wcvp_name, c("Poa annua", "Myrcia almasensis"))
+})
+
+test_that("match names accepts a single-column data frame without specifying name_col", {
+  single_df <- data.frame(species = c("poa annua", "Myrcia almosensis"))
+  matches <- wcvp_match_names(single_df, lookup_data, progress_bar = FALSE)
+
+  expect_equal(colnames(matches)[1], "species")
+  expect_equal(matches$wcvp_name, c("Poa annua", "Myrcia almasensis"))
+  expect_equal(matches$match_edit_distance, c(0, 1))
+
+  single_tbl <- tibble::tibble(taxon = c("Poa annua"))
+  tbl_matches <- wcvp_match_names(single_tbl, lookup_data, progress_bar = FALSE)
+  expect_equal(colnames(tbl_matches)[1], "taxon")
+  expect_equal(tbl_matches$match_type, "Exact (without author)")
+
+  expect_error(wcvp_match_names(match_data, lookup_data, progress_bar = FALSE))
+})
+
 
